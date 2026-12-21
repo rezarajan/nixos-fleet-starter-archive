@@ -79,20 +79,33 @@
     {
       lib = { inherit mkFleet; };
 
-      # `nix run github:rezarajan/nixos-fleet-starter`: the guided side of `fleet`, before you
-      # have a fleet repo (its `new` journey makes one).
-      packages.${system}.guide = import ./lib/guide.nix { inherit pkgs; };
+      # `nix run github:rezarajan/nixos-fleet-starter`, or `nix run fleet` with the name in your
+      # flake registry: your fleet repo's own `fleet` inside one, the guide anywhere else
+      # (lib/entry.nix).
+      packages.${system} = {
+        guide = import ./lib/guide.nix { inherit pkgs; };
+        default = import ./lib/entry.nix {
+          inherit pkgs;
+          guide = self.packages.${system}.guide;
+        };
+      };
       apps.${system}.default = {
         type = "app";
-        program = "${self.packages.${system}.guide}/bin/fleet-guide";
+        program = "${self.packages.${system}.default}/bin/fleet";
       };
 
       templates.default = {
         path = ./template;
         description = "A private fleet repo: site.nix, hosts/, secrets/";
         welcomeText = ''
-          Fleet repo created. Next: `nix develop`, then `fleet` walks you through setup,
-          adding and installing machines, and day-to-day work (or follow the template's README).
+          Fleet repo created. Next, from inside it:
+
+              nix run github:rezarajan/nixos-fleet-starter
+              (or `nix run fleet`, after `nix registry add fleet github:rezarajan/nixos-fleet-starter`)
+
+          It starts version control (Nix needs it), then walks you through setup, adding and
+          installing machines, and day-to-day work. By hand instead: `git init && git add -A`
+          (or `jj git init --colocate && jj st`), then `nix develop`, then `fleet`.
         '';
       };
 

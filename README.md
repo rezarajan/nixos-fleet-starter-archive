@@ -42,14 +42,26 @@ machines, keys or secrets itself. You get updates with `nix flake update fleet`.
 
 ```bash
 nix flake new -t github:rezarajan/nixos-fleet-starter my-fleet
-cd my-fleet && git init && git add -A      # or: jj git init
+cd my-fleet && git init && git add -A      # or: jj git init --colocate && jj st
 nix develop                                # fleet, set-secret, colmena, sops, tailcat
 ```
 
-Prefer to be walked through it? Run `fleet` on its own: it takes you through each step below,
-and every task after, with a summary you can change before anything runs. It remembers where
-you stopped, and runs each step in a sandbox. Before you have a fleet repo:
-`nix run github:rezarajan/nixos-fleet-starter`. See [guided `fleet`](docs/reference/fleet-guided.md).
+Nix only sees files that git knows about, so start version control before `nix develop`.
+This matters most when `my-fleet` sits inside another git repo: Nix then looks at that repo
+instead, and fails.
+
+Prefer to be walked through it? Name this repo `fleet` once, then `nix run fleet` works
+anywhere. In a fleet repo it runs that repo's own `fleet`; in a fresh one it starts version
+control first; anywhere else it offers to make a fleet repo:
+```bash
+nix registry add fleet github:rezarajan/nixos-fleet-starter   # once per user
+nix run fleet                                  # the menu
+nix run fleet -- install front-desk            # any full command, as below
+```
+In the fleet repo, plain `nix run` runs `fleet` too.
+Inside the dev shell, run `fleet` on its own. It takes you through each step below and every
+task after, shows a summary you can change before anything runs, remembers where you stopped,
+and runs each step in a sandbox. See [guided `fleet`](docs/reference/fleet-guided.md).
 
 You get:
 

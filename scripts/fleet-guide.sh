@@ -53,7 +53,15 @@ EOF
 }
 
 # --- Where things live ----------------------------------------------------------------------
-ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+# The fleet repo is the nearest folder up with its three files, whether or not version
+# control has been started in it yet (a fresh `nix flake new -t` has none).
+ROOT=""
+d=$PWD
+while [ "$d" != / ]; do
+  if [ -f "$d/site.nix" ] && [ -f "$d/hosts.nix" ] && [ -f "$d/flake.nix" ]; then ROOT=$d; break; fi
+  d=$(dirname "$d")
+done
+[ -n "$ROOT" ] || ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 if [ -f "$ROOT/site.nix" ] && [ -f "$ROOT/hosts.nix" ]; then
   IN_FLEET=1
   WS=${FLEET_GUIDE_DIR:-$ROOT/.fleet-guide}
@@ -63,10 +71,9 @@ else
 fi
 WS=$(realpath -m "$WS")
 
-# Run from `nix run` in a fleet repo: get the dev shell's tools (fleet, set-secret, colmena).
-if [ -n "$IN_FLEET" ] && ! command -v fleet >/dev/null && [ -z "${FLEET_GUIDE_REEXEC:-}" ]; then
-  FLEET_GUIDE_REEXEC=1 exec nix develop "$ROOT" --command "$0" "$@"
-fi
+# Nix only sees a flake's files once the repo has version control of its own (or, inside
+# another git repo, it sees none of them).
+has_vcs() { [ -e "$ROOT/.git" ] || [ -d "$ROOT/.jj" ]; }
 
 # Whatever the guide writes on its own account must stay out of git: outside the repo, or
 # in the workspace, which ignores itself. keep_out NAME checks the path answer NAME, and
@@ -243,10 +250,16 @@ sandbox() {
     for p in "${RW[@]}"; do mkdir -p "$p" && args+=(--bind "$p" "$p"); done
     [ -z "$RUNTIME" ] || args+=(--tmpfs "$RUNTIME" --setenv XDG_RUNTIME_DIR "$RUNTIME")
   fi
+  # Run from `nix run` rather than the dev shell: get the shell's tools (fleet, set-secret,
+  # colmena) for the step, once the repo can be read by Nix.
+  local argv=("$BASH" -c "$1")
+  if [ -z "${pre[*]}" ] && [ -n "$IN_FLEET" ] && ! command -v fleet >/dev/null && has_vcs; then
+    argv=(nix develop "$ROOT" --command "${argv[@]}")
+  fi
   if [ "${FLEET_GUIDE_SANDBOX:-on}" = off ]; then
-    (cd "$ROOT" && "${pre[@]}" "$BASH" -c "$1")
+    (cd "$ROOT" && "${pre[@]}" "${argv[@]}")
   else
-    "${pre[@]}" "$BWRAP" "${args[@]}" --chdir "$ROOT" -- "$BASH" -c "$1"
+    "${pre[@]}" "$BWRAP" "${args[@]}" --chdir "$ROOT" -- "${argv[@]}"
   fi
 }
 
@@ -363,13 +376,23 @@ add_host() {
 # Shared steps.
 HOST_RE='^[a-z][a-z0-9-]*$'
 VIA_RE='^((tailscale|ssh|tailcat):.+)?$'
-track() { run track "Let Nix see the new files" '[ -d .jj ] || git add -A'; }
+# Nix sees only files git knows: git add them, or let jj snapshot them (jj status).
+track() { run track "Let Nix see the new files" 'if [ -d .jj ]; then jj status; else git add -A; fi'; }
 commit() {
   manual commit "Commit what was recorded" "Review and commit what changed in hosts/ and secrets/ (git status, or jj st)."
 }
 
 # --- Journeys -------------------------------------------------------------------------------
+# A fleet repo fresh from `nix flake new -t` has no version control, and Nix needs it: start
+# it first, whichever journey you picked.
+init_repo() {
+  if [ -z "$IN_FLEET" ] || has_vcs; then return; fi
+  pick vcs "$ROOT has no version control yet, and Nix needs it. Start it with" git jj
+  run init "Start version control in $ROOT" 'if [ "$vcs" = jj ]; then jj git init --colocate && jj status; else git init -q && git add -A; fi'
+}
+
 journey() {
+init_repo
 case "$JOURNEY" in
   new)
     param dir "Folder for your new fleet repo" "my-fleet"
@@ -378,7 +401,7 @@ case "$JOURNEY" in
     param flake "Template to start from" "github:rezarajan/nixos-fleet-starter"
     pick vcs "Version control" git jj
     run create "Make the repo from the template" 'nix flake new -t "$flake" "$dir"'
-    run init "Start version control" 'cd "$dir" && if [ "$vcs" = jj ]; then jj git init; else git init -q && git add -A; fi'
+    run init "Start version control" 'cd "$dir" && if [ "$vcs" = jj ]; then jj git init --colocate && jj status; else git init -q && git add -A; fi'
     NEXT="cd $dir && nix develop, then: fleet setup"
     ;;
 

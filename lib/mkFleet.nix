@@ -221,9 +221,13 @@ in
     set-secret = setSecret;
   };
 
-  apps.${system}.fleet = {
-    type = "app";
-    program = "${fleetCli}/bin/fleet";
+  # `nix run .#fleet`, or just `nix run` in the fleet repo.
+  apps.${system} = rec {
+    fleet = {
+      type = "app";
+      program = "${fleetCli}/bin/fleet";
+    };
+    default = fleet;
   };
 
   # `nix develop` gives you every tool the README uses.

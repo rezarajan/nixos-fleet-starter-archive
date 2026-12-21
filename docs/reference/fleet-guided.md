@@ -17,8 +17,14 @@ in [the `fleet` command](fleet-cli.md):
 | `fleet status`, `fleet reset <journey>` | journeys in progress / forget one |
 | `fleet guide --help` | the guide's options |
 
-Before you have a fleet repo: `nix run github:rezarajan/nixos-fleet-starter` (only `new`
-applies there).
+Outside the dev shell, `nix run fleet` (after `nix registry add fleet
+github:rezarajan/nixos-fleet-starter`, once), or `nix run github:rezarajan/nixos-fleet-starter`,
+runs your fleet repo's own `fleet` when you are in one, from any folder in it. Anywhere else it
+runs the guide: to make a fleet repo (`new`), or in one fresh from `nix flake new -t`. In the
+fleet repo, plain `nix run` runs `fleet` too. A fleet
+repo is found by its files (`flake.nix`, `site.nix`, `hosts.nix`). If it has no version control
+yet, every journey's first step starts it (git or jj), because Nix sees only files that git
+knows about. After that, each step runs in the repo's dev shell.
 
 ## Journeys
 

@@ -26,7 +26,7 @@ The fleet must be set up once, before its first machine
    Put per-machine settings inside the braces, for example
    `{ machine.disk.encrypt = false; }`. See
    [per-machine options](../reference/fleet-repo.md#per-machine-options).
-2. With git, run `git add -A`: flakes ignore untracked files. jj tracks them by itself.
+2. With git, run `git add -A`: flakes ignore untracked files. jj adds them when any jj command runs (`jj st`).
 
 That is all. `fleet install` (or `fleet image`) records the machine's public identity
 (`hosts/front-desk/identity.json`) and re-encrypts the secrets to it, then records the
