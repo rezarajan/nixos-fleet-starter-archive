@@ -120,6 +120,7 @@ let
   fleetCommand = import ./fleet {
     inherit pkgs lib system nixosConfigurations hostNames hasHostFile admins installer installerImage;
     inherit sopsConfigFile agePlugins;
+    guide = fleetGuide;
     # Each machine as a fresh install would see it (without its recorded install facts):
     # a reinstall gets the configured boot loader, not the one recorded last time.
     freshConfigs = lib.genAttrs hostNames (
@@ -168,6 +169,8 @@ let
     runtimeInputs = [ pkgs.mkpasswd pkgs.sops pkgs.gawk pkgs.coreutils ] ++ agePlugins;
     text = builtins.readFile ../scripts/set-secret.sh;
   };
+
+  fleetGuide = import ./guide.nix { inherit pkgs; };
 in
 {
   inherit nixosConfigurations;

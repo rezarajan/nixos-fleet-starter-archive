@@ -2,3 +2,5 @@
 extra/
 result
 result-*
+# fleet-guide workspace (state, logs, USB images): local only
+.fleet-guide/

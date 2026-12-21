@@ -7,6 +7,10 @@
 
 ## Commands
 
+Run `fleet` with no command, or with a journey (`fleet setup`, `fleet add`, `fleet usb`,
+`fleet install` without a host, ...), to be guided instead: see [guided `fleet`](fleet-guided.md).
+Everything below runs directly, as before.
+
 | Command | What it does |
 | --- | --- |
 | `fleet install <host>` | Wipes the machine and installs `<host>`, in one command. Needs `machine.disk.manage = true` (the default). Asks you to type the host name first, unless `--yes`. Stages below |

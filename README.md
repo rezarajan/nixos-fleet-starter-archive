@@ -46,6 +46,11 @@ cd my-fleet && git init && git add -A      # or: jj git init
 nix develop                                # fleet, set-secret, colmena, sops, tailcat
 ```
 
+Prefer to be walked through it? Run `fleet` on its own: it takes you through each step below,
+and every task after, with a summary you can change before anything runs. It remembers where
+you stopped, and runs each step in a sandbox. Before you have a fleet repo:
+`nix run github:rezarajan/nixos-fleet-starter`. See [guided `fleet`](docs/reference/fleet-guided.md).
+
 You get:
 
 ```
@@ -192,7 +197,7 @@ connection](docs/explanation/remote-provisioning.md).
 | --- | --- |
 | **Tutorial**: learn by doing | [Your first fleet: one VM, installed over Tailscale](docs/tutorials/your-first-fleet.md) |
 | **How-to guides**: get a task done | [Add a machine](docs/how-to/add-a-machine.md) · [Install a machine remotely](docs/how-to/install-a-machine.md) · [Install bare metal with a USB stick](docs/how-to/install-bare-metal-with-a-usb-stick.md) · [Adopt an existing NixOS install](docs/how-to/adopt-a-machine.md) · [Reach a machine not on your tailnet](docs/how-to/reach-a-machine-not-on-your-tailnet.md) · [Recover when provisioning stops](docs/how-to/recover-from-a-failed-run.md) · [Day to day](docs/how-to/day-to-day.md) |
-| **Reference**: look something up | [The `fleet` command](docs/reference/fleet-cli.md) · [Access settings](docs/reference/access.md) · [Your fleet repo and its settings](docs/reference/fleet-repo.md) |
+| **Reference**: look something up | [The `fleet` command](docs/reference/fleet-cli.md) · [Guided `fleet`](docs/reference/fleet-guided.md) · [Access settings](docs/reference/access.md) · [Your fleet repo and its settings](docs/reference/fleet-repo.md) |
 | **Explanation**: understand why | [How remote provisioning keeps its connection](docs/explanation/remote-provisioning.md) · [Security model](docs/explanation/security.md) |
 
 ## Things to know

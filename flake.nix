@@ -30,7 +30,7 @@
   };
 
   outputs =
-    inputs@{ nixpkgs, ... }:
+    inputs@{ self, nixpkgs, ... }:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
@@ -79,12 +79,20 @@
     {
       lib = { inherit mkFleet; };
 
+      # `nix run github:rezarajan/nixos-fleet-starter`: the guided side of `fleet`, before you
+      # have a fleet repo (its `new` journey makes one).
+      packages.${system}.guide = import ./lib/guide.nix { inherit pkgs; };
+      apps.${system}.default = {
+        type = "app";
+        program = "${self.packages.${system}.guide}/bin/fleet-guide";
+      };
+
       templates.default = {
         path = ./template;
         description = "A private fleet repo: site.nix, hosts/, secrets/";
         welcomeText = ''
-          Fleet repo created. Next: edit flake.nix (the template URL), site.nix, .sops.yaml,
-          then `nix develop` and follow the README of the template repo.
+          Fleet repo created. Next: `nix develop`, then `fleet` walks you through setup,
+          adding and installing machines, and day-to-day work (or follow the template's README).
         '';
       };
 
@@ -127,6 +135,8 @@
             )
           );
         example-host = pkgs.writeText "example-host" (builtins.unsafeDiscardOutputDependency example.nixosConfigurations.example-pc.config.system.build.toplevel.drvPath);
+        # The guide builds, which runs shellcheck over it.
+        guide = self.packages.${system}.guide;
         installer = pkgs.writeText "installer" (builtins.unsafeDiscardOutputDependency example.packages.${system}.installer.drvPath);
         no-real-config = pkgs.runCommand "no-real-config" { } ''
           cd ${./.}

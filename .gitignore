@@ -4,3 +4,4 @@ extra/
 *.key
 keys.txt
 /tmp/
+.fleet-guide/
