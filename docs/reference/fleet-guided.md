@@ -28,8 +28,18 @@ starting version control first if the repo has none. Anywhere else, it makes a f
 
 ## Journeys
 
-Each journey is a few shell lines in [`scripts/journeys.txt`](../../scripts/journeys.txt). Read
-it to see exactly what a journey runs, or add your own.
+| Journey | Does |
+| --- | --- |
+| `new` | Creates your fleet repo from the template, and starts git or jj in it |
+| `setup` | First time, all guided: makes or picks your age and SSH keys, asks the time zone, Tailcat region, people and Wi-Fi, writes `site.nix`, and stores the Tailscale key, passwords and Wi-Fi passphrase |
+| `add` | Adds a machine to `hosts.nix` |
+| `install`, `usb`, `reach`, `adopt` | Puts it on the hardware. `usb` writes the stick for you (through `sudo`) |
+| `deploy`, `password`, `connect` | Day to day |
+| `shell` | A shell with every fleet tool (sops, age, colmena, ssh, jq, ...) |
+
+Each journey is a few lines in [`scripts/journeys.txt`](../../scripts/journeys.txt): its
+questions (typed, a list, or a searchable list), then its steps, each a title and one shell
+line. Read it to see exactly what a journey runs, or add your own.
 
 ## Where things go
 
@@ -49,4 +59,7 @@ Every step runs in [bubblewrap](https://github.com/containers/bubblewrap):
   state in the workspace (`XDG_*_HOME`), never in your home folder. Your keys are read where
   they are.
 
-Writing a USB stick needs root, so the guide shows the `dd` command for you to run.
+- **Your keys' folders are writable too**, so `setup` can make new keys there.
+
+Writing a USB stick needs root: that one step runs through the system's `sudo` (with
+Nix-store programs), outside the sandbox.
