@@ -1,0 +1,76 @@
+# The journeys of guided `fleet` (scripts/fleet-guide.sh).
+#   ## <name> | <what it does>     starts a journey
+#   ? <name> | <question>          an answer it needs, used in its steps as $<name>
+#   anything else                  a step: one shell line, run in the sandbox
+# A step that needs you is a `gum confirm`. Answers are shared by all journeys.
+# $FLEET_WS is the workspace (git ignores it): for files that must stay out of the repo.
+
+## new | Make your private fleet repo from the template
+? dir | Folder for the new fleet repo
+nix flake new -t github:rezarajan/nixos-fleet-starter "$dir"
+cd "$dir" && git init -q && git add -A
+
+## init | Start version control in this fleet repo (Nix needs it)
+git init -q && git add -A
+
+## setup | First-time setup: age key, site.nix, secrets
+? key | Your age key file (age-keygen -o <path> makes one; keep it outside the repo)
+? people | People who log in with a password (space-separated; blank for none)
+? wifi | Wi-Fi network names from site.nix (space-separated; blank for none)
+gum confirm "Use the age key $key? (No key yet: run age-keygen -o $key in another terminal first)"
+echo "secrets.admins = $(age-keygen -y "$key")"; echo "users.admin.sshKeys = $(cat ~/.ssh/id_ed25519.pub)"; tailcat genkey --region=list
+nano site.nix
+set-secret value tailscale-auth-key
+for u in $people; do set-secret password "$u" || exit 1; done
+for n in $wifi; do set-secret value "wifi-$n" || exit 1; done
+git add site.nix secrets
+
+## add | Add a machine to hosts.nix, and set it up
+? host | Machine name (its hostname and tailnet name)
+grep -q "^  $host = " hosts.nix || sed -i "\$i\\  $host = { };" hosts.nix
+nano +999 hosts.nix
+git add hosts.nix
+
+## install | Install a machine over the network (it runs Linux and you can reach it)
+? host | Machine to install
+? via | Route to try first, e.g. tailscale:nixos (blank: its tailnet name, then Tailcat)
+fleet install "$host" ${via:+--via "$via"}
+git add hosts secrets
+
+## usb | Install a brand-new PC from a USB stick
+? host | Machine to install
+fleet image "$host" --out "$FLEET_WS/$host.img"
+gum confirm "Write it to the stick yourself (lsblk finds it): sudo dd if=$FLEET_WS/$host.img of=/dev/sdX bs=4M conv=fsync"
+gum confirm "Boot the PC from the stick (Secure Boot off; cable, or Wi-Fi from site.nix). Is $host on your tailnet?"
+fleet install "$host"
+git add hosts secrets
+
+## reach | Reach a machine that is not on your tailnet, then install it
+? host | Machine to reach
+fleet bootstrap "$host" >"$FLEET_WS/$host-bootstrap.sh"
+gum confirm "Send $FLEET_WS/$host-bootstrap.sh privately (it holds the machine's key). Is it running there, as root?"
+fleet install "$host"
+rm -f "$FLEET_WS/$host-bootstrap.sh"
+git add hosts secrets
+
+## adopt | Take over an existing NixOS install, keeping its disk
+? host | Machine to adopt
+? via | Route to it, e.g. tailscale:old-name (blank: its tailnet name, then Tailcat)
+gum confirm "Described in hosts/$host/default.nix and facter.json? (docs/how-to/adopt-a-machine.md)"
+git add hosts
+fleet adopt "$host" ${via:+--via "$via"}
+
+## deploy | Deploy changes, optionally updating the fleet template first
+? on | Machines to deploy, comma-separated (blank: all)
+if gum confirm "Update the fleet template first?"; then nix flake update fleet; fi
+colmena apply ${on:+--on "$on"}
+
+## password | Set someone's password, and deploy it
+? user | Whose password
+set-secret password "$user"
+colmena apply
+
+## recover | Get back into a machine after a run stopped
+? host | Machine to get back into
+? via | Route to try first (blank: its tailnet name, then Tailcat)
+fleet connect "$host" ${via:+--via "$via"}

@@ -120,14 +120,27 @@ let
   fleetCommand = import ./fleet {
     inherit pkgs lib system nixosConfigurations hostNames hasHostFile admins installer installerImage;
     inherit sopsConfigFile agePlugins;
-    guide = fleetGuide;
     # Each machine as a fresh install would see it (without its recorded install facts):
     # a reinstall gets the configured boot loader, not the one recorded last time.
     freshConfigs = lib.genAttrs hostNames (
       name: (lib.nixosSystem { inherit system specialArgs; modules = modulesFor' name false; }).config
     );
   };
-  fleetCli = fleetCommand.dispatcher;
+  # The `fleet` command as it was, with no guide.
+  fleetRaw = fleetCommand.dispatcher;
+
+  # `fleet`: guided with no command, or a journey without a host (`fleet install`,
+  # `fleet add host=x`); otherwise the command above, exactly as before.
+  fleetCli = pkgs.writeShellApplication {
+    name = "fleet";
+    runtimeInputs = [ pkgs.gnugrep ];
+    text = ''
+      if [ $# -eq 0 ] || { grep -q "^## $1 " ${../scripts/journeys.txt} && case "''${2:-}" in "" | -* | *=*) true ;; *) false ;; esac; }; then
+        exec ${fleetGuide}/bin/fleet-guide "$@"
+      fi
+      exec ${fleetRaw}/bin/fleet "$@"
+    '';
+  };
 
   admins = site.secrets.admins or [ ];
   # Bring your own key: the age plugins your key needs (`age-plugin-<name>`), wherever sops runs.
@@ -170,7 +183,15 @@ let
     text = builtins.readFile ../scripts/set-secret.sh;
   };
 
-  fleetGuide = import ./guide.nix { inherit pkgs; };
+  fleetGuide = import ./guide.nix {
+    inherit pkgs;
+    tools = [
+      fleetRaw
+      setSecret
+      colmena.packages.${system}.colmena
+    ]
+    ++ agePlugins;
+  };
 in
 {
   inherit nixosConfigurations;

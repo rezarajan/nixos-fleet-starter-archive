@@ -79,14 +79,22 @@
     {
       lib = { inherit mkFleet; };
 
-      # `nix run github:rezarajan/nixos-fleet-starter`, or `nix run fleet` with the name in your
-      # flake registry: your fleet repo's own `fleet` inside one, the guide anywhere else
-      # (lib/entry.nix).
+      # `nix run github:rezarajan/nixos-fleet-starter` (or `nix run fleet`, with the name in your
+      # flake registry): in a fleet repo, that repo's own `fleet`, starting version control
+      # first if it has none (Nix needs it); anywhere else, the guide's `new`.
       packages.${system} = {
         guide = import ./lib/guide.nix { inherit pkgs; };
-        default = import ./lib/entry.nix {
-          inherit pkgs;
-          guide = self.packages.${system}.guide;
+        default = pkgs.writeShellApplication {
+          name = "fleet";
+          runtimeInputs = [ pkgs.nix pkgs.coreutils ];
+          text = ''
+            d=$PWD
+            while [ "$d" != / ] && [ ! -f "$d/site.nix" ]; do d=$(dirname "$d"); done
+            [ -f "$d/site.nix" ] || exec ${self.packages.${system}.guide}/bin/fleet-guide new "$@"
+            cd "$d"
+            [ -e .git ] || [ -d .jj ] || ${self.packages.${system}.guide}/bin/fleet-guide init --yes
+            exec nix run "$d#fleet" -- "$@"
+          '';
         };
       };
       apps.${system}.default = {

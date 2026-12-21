@@ -2,8 +2,8 @@
 #
 #   fleet <command> <host> [options]  runs  nix run .#legacyPackages.<system>.fleet.hosts.<host>.<command>
 #   fleet sync                        runs  nix run .#legacyPackages.<system>.fleet.<command>
-#   fleet [<journey>] [name=value]    the guided workflow (guide), for every journey; also
-#                                     `fleet install` or `fleet adopt` without a host
+#   fleet [<journey>] [name=value]    the guided workflow: mkFleet wraps this command with
+#                                     the guide (lib/guide.nix)
 #
 # Each machine's programs are built from its configuration (host.nix) out of small steps
 # (the other files here), so the procedure for a machine is decided by Nix, not at run time.
@@ -20,7 +20,6 @@
   installerImage,
   sopsConfigFile,
   agePlugins,
-  guide,
 }:
 let
   inherit (pkgs) writeShellApplication;
@@ -125,6 +124,7 @@ let
 
   dispatcher = writeShellApplication {
     name = "fleet";
+    runtimeInputs = [ pkgs.nix ];
     text = ''
       usage() {
         cat >&2 <<'EOF'
@@ -135,21 +135,12 @@ let
              fleet address   <host>
              fleet bootstrap <host>
              fleet sync      (install, adopt and image run it; see the docs for when else)
-             fleet [<journey>] [name=value]  guided, resumable (fleet guide --help)
+             fleet [<journey>] [name=value]  guided (docs/reference/fleet-guided.md)
       routes: tailscale:<name>  ssh:[user@]<address>[:port]  tailcat:<address>
       option: --flake <dir> (default: the current directory)
       EOF
         exit 2
       }
-      # Guided: no command, a journey, or install/adopt without a host. A full command (a host
-      # given as the second word) runs directly, exactly as without the guide.
-      case "''${1:-}" in
-        "" | guide | status | reset | new | setup | add | usb | reach | deploy | password | recover)
-          [ "''${1:-}" != guide ] || shift
-          exec ${guide}/bin/fleet-guide "$@" ;;
-        install | adopt)
-          case "''${2:-}" in "" | -* | *=*) exec ${guide}/bin/fleet-guide "$@" ;; esac ;;
-      esac
       args=()
       while [ $# -gt 0 ]; do
         case "$1" in
