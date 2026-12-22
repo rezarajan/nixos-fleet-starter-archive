@@ -29,13 +29,13 @@ You're now in a shell with `fleet`, `set-secret`, `sops`, `colmena` and `tailcat
 
 First make an age key, anywhere you like, and point sops's standard variable at it. It is how
 you, the admin, decrypt the fleet's secrets. (A hardware key works too: see
-`secrets.agePlugins` in `site.nix`.)
+`secrets.agePlugins` in `site.json`.)
 ```bash
 age-keygen -o <path>
 export SOPS_AGE_KEY_FILE=<path>
 age-keygen -y "$SOPS_AGE_KEY_FILE"     # prints your public key, age1...
 ```
-Open `site.nix` and set:
+Run `fleet setup` (it asks for the following and writes `site.json`), or set these with `fleet set`:
 1. `timeZone`, for example `"Europe/London"`.
 2. `secrets.admins`: your `age1...` public key.
 3. Your SSH public key (`cat ~/.ssh/id_ed25519.pub`) in `users.admin.sshKeys`.
@@ -58,11 +58,10 @@ set-secret password user
 
 ## 4. Add the VM
 
-Add one line to `hosts.nix`. VMs have nobody to type a disk passphrase, so turn encryption off:
-```nix
-{
-  vm-01 = { machine.disk.encrypt = false; };
-}
+`fleet add`, name it `vm-01`, and answer `no` to disk encryption (VMs have nobody to type a
+passphrase). It is one entry in `hosts.json`:
+```json
+{ "vm-01": { "machine": { "disk": { "encrypt": false } } } }
 ```
 That is all. `fleet install` records the hardware report and picks the disk (the largest
 internal one) for you.

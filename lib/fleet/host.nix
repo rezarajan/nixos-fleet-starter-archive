@@ -29,6 +29,8 @@ let
   usesTailcat = tc.provisioning || tc.fallback;
   deploy = access.deployUser;
   bool = b: if b then "1" else "0";
+  # `uname -m` of the architecture this machine is built for, checked on the real machine.
+  cpu = lib.head (lib.splitString "-" config.nixpkgs.hostPlatform.system);
 
   # The options a program takes: its variable, its default, and whether it takes a value.
   optionSpecs = {
@@ -97,6 +99,11 @@ let
 
   # For the programs that change a machine: stop with the way back in, or ask first.
   guards = ''
+    # The machine must be what this configuration is built for, before anything is changed.
+    arch() {
+      got=$(fleet-on "$rt" root uname -m)
+      [ "$got" = ${cpu} ] || { echo "fleet: ${name} is built for ${cpu}, but the machine is $got. Say which: fleet set (machine ${name}, system)" >&2; exit 1; }
+    }
     keep() {
       echo "fleet: stopped. The provisioning access stays, so you can get in: fleet connect ${name}" >&2
       echo "  then: sudo systemctl stop fleet-tailcat-provision; sudo rm -rf /var/lib/fleet-provision" >&2
@@ -125,11 +132,14 @@ in
   install =
     if !config.machine.disk.manage then
       refuse "install" "${name} keeps its disks (machine.disk.manage = false): use fleet adopt"
+    else if cpu != "x86_64" then
+      refuse "install" "the fleet installer is x86_64 only, and ${name} is ${cpu}: install NixOS on it by hand, then fleet adopt"
     else
       program "install" [ "via" "wait" "yes" ] ''
     ${guards}
     step "Connecting to ${name}"
     fleet-wait "$rt" root up "$wait" || { echo "fleet: nothing answered (fleet image, or --via <route>)" >&2; exit 1; }
+    arch
     confirm "This ERASES the disk of the machine reached above and installs ${name}."
     step "Switching ${name} to the fleet installer"
     fleet-switch "$rt" ${name}
@@ -171,6 +181,7 @@ in
     ${guards}
     step "Connecting to ${name}"
     fleet-wait "$rt" root up "$wait" || { echo "fleet: nothing answered; pass --via <its current route>" >&2; exit 1; }
+    arch
     confirm "This REPLACES the users, services and configuration of the machine reached above (disks are kept)."
     step "Installing ${name}'s identity"
     fleet-on "$rt" root 'test ! -f /etc/ssh/ssh_host_ed25519_key || cp -n /etc/ssh/ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key.pre-fleet'
@@ -197,7 +208,7 @@ in
     fleet-image-identity "$rt" ${name} "$out"
     echo "    wrote $out. It holds ${name}'s keys: keep it safe, delete it after use." >&2
     echo "    1. sudo dd if=$out of=/dev/sdX bs=4M conv=fsync status=progress" >&2
-    echo "    2. at the machine: Secure Boot off, stick in, network cable in (or a Wi-Fi from site.nix in range), boot the stick once" >&2
+    echo "    2. at the machine: Secure Boot off, stick in, network cable in (or a Wi-Fi from site.json in range), boot the stick once" >&2
     echo "    3. here: fleet install ${name}" >&2
   '';
 

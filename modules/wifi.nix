@@ -1,6 +1,6 @@
 # Wi-Fi networks a machine joins on its own, at boot, before anyone logs in.
 #
-# Declared once in site.nix (`wifi.<name>.ssid`); each passphrase is the sops secret
+# Declared once in site.json (`wifi.<name>.ssid`); each passphrase is the sops secret
 # `wifi-<name>` (`set-secret value wifi-<name>`). The machine decrypts it with its own identity
 # key, like the Tailscale auth key, so nobody types a Wi-Fi password at the machine. The same
 # networks are joined by the fleet installer (installer/wifi.nix), so a PC with no network cable
@@ -36,7 +36,7 @@ in
       office.ssid = "Office Wi-Fi";
     };
     description = ''
-      Wi-Fi networks this machine joins at boot. Defaults to `wifi` in site.nix; set `{ }` to
+      Wi-Fi networks this machine joins at boot. Defaults to `wifi` in site.json; set `{ }` to
       join none. Each needs the secret `wifi-<name>` (its passphrase).
     '';
   };
@@ -45,7 +45,7 @@ in
     assertions = [
       {
         assertion = lib.all (n: builtins.match "[a-z0-9][a-z0-9-]*" n != null) (lib.attrNames networks);
-        message = "Wi-Fi network names (the keys of `wifi` in site.nix) may only use a-z, 0-9 and -.";
+        message = "Wi-Fi network names (the keys of `wifi` in site.json) may only use a-z, 0-9 and -.";
       }
     ];
 

@@ -67,8 +67,8 @@ You get:
 
 ```
 flake.nix                    imports this repo as `fleet`; you rarely touch it
-site.nix                     your fleet: time zone, admins, how machines are reached, people
-hosts.nix                    your machines: one line each
+site.json                     your fleet: time zone, admins, how machines are reached, people
+hosts.json                    your machines: one line each
 hosts/                       what `fleet` records about each machine (hardware, install facts)
 secrets/                     encrypted secrets (`set-secret` writes them)
 secrets/common.yaml.example  what the secrets look like, unencrypted
@@ -82,10 +82,12 @@ Ledger or other device through its age plugin. Point sops's standard variable at
 ```bash
 export SOPS_AGE_KEY_FILE=<path-to-your-age-key-file>
 ```
-For a hardware key, also name its plugin in `site.nix` (`secrets.agePlugins = [ "yubikey" ];`).
+For a hardware key, also name its plugin in `site.json` (`secrets.agePlugins = [ "yubikey" ];`).
 That is the only change: Nix puts the plugin wherever sops runs.
 
-### 2. Describe your fleet in `site.nix`
+### 2. Describe your fleet
+
+`fleet setup` asks for all of this and writes `site.json`. Later changes: `fleet set` (every setting, with the valid values to pick from), `fleet user-add`, `fleet wifi-add`, and their `-remove` twins. The table is what the file holds.
 
 | Set | How to get it |
 | --- | --- |
@@ -102,18 +104,18 @@ That is the only change: Nix puts the plugin wherever sops runs.
 ```bash
 set-secret value tailscale-auth-key         # Tailscale admin > Settings > Keys: reusable, pre-approved, tagged
 set-secret password alice                   # once per person who logs in with a password
-set-secret value wifi-office                # once per Wi-Fi network in site.nix, if any
+set-secret value wifi-office                # once per Wi-Fi network in site.json, if any (or: fleet secret)
 ```
 
 ### 4. Add a machine
 
-One line in `hosts.nix`:
-```nix
-{
-  front-desk = { };                              # fleet defaults
-  meeting-room = { machine.disk.encrypt = false; };
-}
+```bash
+fleet add            # asks the name and whether to encrypt its disk
+fleet set            # anything else: pick the machine, the setting, then a valid value
 ```
+It is one entry in `hosts.json` (`"front-desk": {}` means the fleet defaults). A machine's CPU
+architecture is listed for both x86_64 and aarch64 in `nix flake show` until you set its
+`system`.
 
 ### 5. Install it
 
@@ -123,7 +125,7 @@ fleet image front-desk --out front-desk.img
 sudo dd if=front-desk.img of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 At the PC: turn Secure Boot off, plug in the stick and a network cable (or be in range of a
-Wi-Fi network from `site.nix`), and boot the stick once. It appears on your tailnet as
+Wi-Fi network from `site.json`), and boot the stick once. It appears on your tailnet as
 `front-desk`. Then, from anywhere:
 ```bash
 fleet install front-desk

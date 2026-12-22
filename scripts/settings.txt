@@ -1,0 +1,38 @@
+# Every setting `fleet set` can change (read by scripts/fleet-config.sh).
+#   <scopes> | <setting> | <kind> | <allowed> | <what it does>
+# scopes:  site (every machine), machine (one machine, overriding site), user, wifi (a network)
+# kind:    bool, int, text, enum, or list (add and remove items)
+# allowed: the valid values, space-separated; @name is a list made at run time (zones, locales,
+#          layouts, regions, admins, plugins, sshkeys); empty means anything.
+
+site | timeZone | text | @zones | The machines' time zone
+site | locale | text | @locales | Language and formats
+site | keyboardLayout | text | @layouts | Keyboard layout
+site | deployUser | text | @admins | The admin account fleet and Colmena log in as (needs an SSH key)
+site | secrets.admins | list | | Age recipients (age1...) who can decrypt the secrets
+site | secrets.agePlugins | list | @plugins | Age plugins your key needs (hardware keys)
+site,machine | access.tailscale.enable | bool | | Reach it over the tailnet (Tailscale SSH)
+site,machine | access.ssh.enable | bool | | OpenSSH, keys only
+site,machine | access.ssh.lan | bool | | OpenSSH also on the local network, not just the tailnet
+site,machine | access.tailcat.region | int | @regions | Relay region in Tailcat addresses (fixed once machines exist)
+site,machine | access.tailcat.provisioning | bool | | Second way in while fleet provisions a machine
+site,machine | access.tailcat.fallback | bool | | Break-glass access when every remote path is down
+site,machine | access.tailcat.fallbackAfter | int | | Seconds all remote paths must be down before the fallback starts
+site,machine | access.tailcat.allowedClients | list | | Extra Tailcat client keys (nodekey:...) allowed to connect
+machine | system | enum | x86_64-linux aarch64-linux | CPU architecture, once known (until then it is listed for both)
+machine | machine.disk.manage | bool | | Partition and format the disk (off to keep an existing one)
+machine | machine.disk.encrypt | bool | | Encrypt the disk (off where nobody can type a passphrase at boot)
+machine | machine.disk.bootMode | enum | uefi bios | Firmware type (default: from its hardware report)
+machine | machine.disk.device | text | | The disk to wipe, e.g. /dev/disk/by-id/... (default: the largest)
+machine | machine.boot.loader | enum | limine systemd-boot grub | Boot loader (fixed at install time)
+machine | machine.identity.generation | int | | Raise to rotate the machine's identity key
+machine | machine.graphics.virtual3d | bool | | VMs: the virtual GPU has 3D (default: detected at boot)
+machine | machine.browser.chromeFlags | list | | Extra Chrome flags
+machine | system.stateVersion | text | | NixOS release it was installed with (adopted machines: its current one)
+user | description | text | | Display name
+user | admin | bool | | Administrator: sudo, and may use nix
+user | password | bool | | Log in with a password (default: yes for people, no for administrators)
+user | sshKeys | list | @sshkeys | Public keys allowed to log in with SSH
+user | extraGroups | list | | Extra groups, e.g. docker
+wifi | ssid | text | | The network's name, as it appears on a phone
+wifi | hidden | bool | | The network does not broadcast its name

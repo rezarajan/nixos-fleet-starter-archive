@@ -31,8 +31,11 @@ starting version control first if the repo has none. Anywhere else, it makes a f
 | Journey | Does |
 | --- | --- |
 | `new` | Creates your fleet repo from the template, and starts git or jj in it |
-| `setup` | First time, all guided: makes or picks your age and SSH keys, asks the time zone, Tailcat region, people and Wi-Fi, writes `site.nix`, and stores the Tailscale key, passwords and Wi-Fi passphrase |
-| `add` | Adds a machine to `hosts.nix` |
+| `setup` | First time, all guided: makes or picks your age and SSH keys, asks the time zone, Tailcat region, people and Wi-Fi, writes `site.json`, and stores the Tailscale key, passwords and Wi-Fi passphrase |
+| `add`, `remove` | Adds a machine to `hosts.json`, or removes it (and what `fleet` recorded about it) |
+| `set` | Changes any setting: fleet-wide, of one machine, person or Wi-Fi network. Pick the target, the setting, then a valid value from a list (`true`/`false`, the boot loaders, time zones, ...), or `add…`/`remove` for lists, or `unset` for the default |
+| `user-add`, `user-remove`, `wifi-add`, `wifi-remove` | People and Wi-Fi networks, with their passwords and passphrases |
+| `secret` | Stores any secret the fleet needs (lists which are missing) |
 | `install`, `usb`, `reach`, `adopt` | Puts it on the hardware. `usb` writes the stick for you (through `sudo`) |
 | `deploy`, `password`, `connect` | Day to day |
 | `shell` | A shell with every fleet tool (sops, age, colmena, ssh, jq, ...) |
@@ -40,6 +43,9 @@ starting version control first if the repo has none. Anywhere else, it makes a f
 Each journey is a few lines in [`scripts/journeys.txt`](../../scripts/journeys.txt): its
 questions (typed, a list, or a searchable list), then its steps, each a title and one shell
 line. Read it to see exactly what a journey runs, or add your own.
+
+A journey marked `! once` forgets its answers when done, so the next run asks again. A list
+line ending in `…` is typed: pick it, then type the value.
 
 ## Where things go
 

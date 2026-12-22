@@ -151,7 +151,7 @@ in
         }
         {
           assertion = !(cfg.tailcat.provisioning || cfg.tailcat.fallback) || cfg.tailcat.region != null;
-          message = "Set access.tailcat.region in site.nix (`tailcat genkey --region=list`): every machine's Tailcat address is derived with it.";
+          message = "Set access.tailcat.region in site.json (`tailcat genkey --region=list`): every machine's Tailcat address is derived with it.";
         }
         {
           assertion = !cfg.tailcat.fallback || cfg.remote;
@@ -159,7 +159,7 @@ in
         }
         {
           assertion = !cfg.tailcat.fallback || adminKeys != [ ];
-          message = "access.tailcat.fallback logs in with the admin users' sshKeys; none are set in site.nix.";
+          message = "access.tailcat.fallback logs in with the admin users' sshKeys; none are set in site.json.";
         }
       ];
     }

@@ -38,7 +38,7 @@
 
       # The skeleton from template/, filled with placeholder values. Only used to check that
       # the template evaluates; it is never deployed.
-      templateSite = import ./template/site.nix;
+      templateSite = builtins.fromJSON (builtins.readFile ./template/site.json);
       example = mkFleet {
         site = nixpkgs.lib.recursiveUpdate templateSite {
           timeZone = "UTC";
@@ -48,7 +48,7 @@
           # Exercises the Wi-Fi path in the example host and the installer.
           wifi.office.ssid = "Office Wi-Fi";
         };
-        hosts = import ./template/hosts.nix;
+        hosts = builtins.fromJSON (builtins.readFile ./template/hosts.json);
         hostsDir = ./template/hosts;
         secretsFile = ./template/secrets/common.yaml.example;
         modules = [
@@ -89,8 +89,8 @@
           runtimeInputs = [ pkgs.nix pkgs.coreutils ];
           text = ''
             d=$PWD
-            while [ "$d" != / ] && [ ! -f "$d/site.nix" ]; do d=$(dirname "$d"); done
-            [ -f "$d/site.nix" ] || exec ${self.packages.${system}.guide}/bin/fleet-guide new "$@"
+            while [ "$d" != / ] && [ ! -f "$d/site.json" ]; do d=$(dirname "$d"); done
+            [ -f "$d/site.json" ] || exec ${self.packages.${system}.guide}/bin/fleet-guide new "$@"
             cd "$d"
             [ -e .git ] || [ -d .jj ] || ${self.packages.${system}.guide}/bin/fleet-guide init --yes
             exec nix run "$d#fleet" -- "$@"
@@ -104,7 +104,7 @@
 
       templates.default = {
         path = ./template;
-        description = "A private fleet repo: site.nix, hosts/, secrets/";
+        description = "A private fleet repo: site.json, hosts.json, hosts/, secrets/";
         welcomeText = ''
           Fleet repo created. Next, from inside it:
 

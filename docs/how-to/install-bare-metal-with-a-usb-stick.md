@@ -11,14 +11,14 @@ from it, it comes up as `<host>` on your tailnet and on its own Tailcat address,
 
 ## Before you start
 
-- The machine is in `hosts.nix` ([How to add a machine](add-a-machine.md)).
+- The machine is in `hosts.json` ([How to add a machine](add-a-machine.md)).
 - `SOPS_AGE_KEY_FILE` points at your age key, `secrets.admins` and `access.tailcat.region` are set in
-  `site.nix`, and `tailscale-auth-key` is stored
+  `site.json`, and `tailscale-auth-key` is stored
   ([tutorial](../tutorials/your-first-fleet.md)).
 - A USB stick of 2 GB or more. **It is overwritten.**
 - The machine can get to the internet, over **one** of:
   - a wired network (DHCP), or
-  - a Wi-Fi network (WPA2/WPA3-Personal) declared in `site.nix`, with its passphrase stored.
+  - a Wi-Fi network (WPA2/WPA3-Personal) declared in `site.json`, with its passphrase stored.
     See [Machines on Wi-Fi only](#machines-on-wi-fi-only) below.
 
 ## Steps
@@ -53,24 +53,17 @@ from it, it comes up as `<host>` on your tailnet and on its own Tailcat address,
 
 The stick joins Wi-Fi by itself: nobody types a password at the machine. Before step 1:
 
-1. Declare the network in `site.nix`. The name (`office`) is yours; `ssid` is the network's
-   name as a phone shows it:
-   ```nix
-   wifi = {
-     office = { ssid = "Office Wi-Fi"; };   # hidden = true; if it does not broadcast its name
-   };
-   ```
-2. Store its passphrase. It is encrypted to the admins and every machine:
-   ```bash
-   set-secret value wifi-office
-   ```
+1. `fleet wifi-add`. The name (`office`) is yours; the SSID is the network's name as a phone
+   shows it. It asks whether the network is hidden, then for the passphrase, which is
+   encrypted to the admins and every machine.
+2. (By hand instead: `wifi.office.ssid` in `site.json`, then `set-secret value wifi-office`.)
 3. Continue with step 1. If a network has no passphrase, the build stops and names it.
 
 The installer on the stick decrypts the passphrase with the machine's identity, joins the
 network, then joins your tailnet. The installed system joins the same networks at every boot
 (NetworkManager system profiles, before anyone logs in), so it stays reachable after the
 reboot and from then on. A machine can join other networks, or none, with `machine.wifi` in
-`hosts.nix` ([reference](../reference/fleet-repo.md#per-machine-options)).
+`hosts.json` ([reference](../reference/fleet-repo.md#per-machine-options)).
 
 Changed a network or its passphrase? Make a new stick (`fleet image`) for machines not yet
 installed; installed machines get it with `colmena apply`. Each machine knows only the
@@ -88,7 +81,7 @@ a phone with USB tethering for the install: the installer sees it as a wired net
   WPA2/WPA3-Personal. A monitor and keyboard on the machine show the installer's console:
   `iwctl station list` and `iwctl known-networks list` show what it sees and tried. To get
   going by hand: `iwctl station wlan0 connect "<SSID>"` (it asks for the passphrase). That
-  gets the installer online; the installed system still needs the network in `site.nix`.
+  gets the installer online; the installed system still needs the network in `site.json`.
 - Compute its address and try it directly: `fleet connect front-desk`. See
   [Reach a machine not on your tailnet](reach-a-machine-not-on-your-tailnet.md).
 - If the machine already has a shell but you cannot reach it, use `fleet bootstrap` instead

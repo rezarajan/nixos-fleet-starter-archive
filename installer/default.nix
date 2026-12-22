@@ -18,7 +18,7 @@ let
   carry = "/var/lib/fleet-carry";
 in
 {
-  # Joins the fleet's Wi-Fi networks, if site.nix declares any.
+  # Joins the fleet's Wi-Fi networks, if site.json declares any.
   imports = [ ./wifi.nix ];
 
   system.kexec-installer.name = "fleet-kexec-installer";

@@ -78,7 +78,7 @@ let
       # A runtime test, not a baked-in `exit`: shellcheck would call the rest unreachable.
       admins=${toString (builtins.length admins)}
       if [ "$admins" -eq 0 ]; then
-        echo "fleet: set secrets.admins in site.nix (your age recipient, age1...)" >&2
+        echo "fleet: set secrets.admins in site.json (fleet set), your age recipient: age1..." >&2
         exit 1
       fi
       seed=$flake/secrets/fleet.yaml common=$flake/secrets/common.yaml

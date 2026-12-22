@@ -5,6 +5,34 @@
   pkgs,
   tools ? [ ],
 }:
+let
+  # Reads and changes the fleet's settings (site.json, hosts.json): the guide's `set`, `add`, ...
+  fleetConfig = pkgs.writeShellApplication {
+    name = "fleet-config";
+    excludeShellChecks = [ "SC2016" ]; # the jq programs are in single quotes on purpose
+    runtimeInputs = with pkgs; [
+      jq
+      sops
+      tailcat
+      gawk
+      gnugrep
+      gnused
+      coreutils
+    ];
+    runtimeEnv = {
+      FLEET_SETTINGS = ../scripts/settings.txt; # every setting, and its valid values
+      FLEET_ZONES = "${pkgs.tzdata}/share/zoneinfo";
+      FLEET_LOCALES = "${pkgs.glibc}/share/i18n/locales";
+      FLEET_XKB = "${pkgs.xkeyboard_config}/share/X11/xkb/rules/base.lst";
+      FLEET_AGE_PLUGINS = pkgs.lib.concatStringsSep " " (
+        map (pkgs.lib.removePrefix "age-plugin-") (
+          pkgs.lib.filter (pkgs.lib.hasPrefix "age-plugin-") (builtins.attrNames pkgs)
+        )
+      );
+    };
+    text = builtins.readFile ../scripts/fleet-config.sh;
+  };
+in
 pkgs.writeShellApplication {
   name = "fleet-guide";
   runtimeEnv = {
@@ -30,10 +58,10 @@ pkgs.writeShellApplication {
         gnused
         bashInteractive
       ]
+      ++ [ fleetConfig ]
       ++ tools
     );
     FLEET_ZONES = "${pkgs.tzdata}/share/zoneinfo"; # time zones, for `fleet setup`
-    FLEET_LIB = "${pkgs.path}/lib"; # nixpkgs' lib, to write site.nix
   };
   text = builtins.readFile ../scripts/fleet-guide.sh;
 }

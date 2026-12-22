@@ -1,7 +1,7 @@
 # Wi-Fi for the fleet installer, so a PC with no network cable can be installed: booted from a
 # `fleet image` stick, or switched to the installer by kexec while it is on Wi-Fi.
 #
-# Joins every network in site.nix's `wifi`, with the passphrases from the encrypted secrets
+# Joins every network in site.json's `wifi`, with the passphrases from the encrypted secrets
 # (`wifi-<name>`). The installer decrypts them with the machine's identity key, the same way
 # it decrypts the Tailscale auth key: the stick and the Nix store only hold them encrypted.
 #

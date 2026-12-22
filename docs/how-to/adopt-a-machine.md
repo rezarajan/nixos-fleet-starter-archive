@@ -7,7 +7,7 @@ boot loader and every file. **It does not give you a clean machine**; for that, 
 [`fleet install`](install-a-machine.md).
 
 **Know before you start:**
-- Accounts not in `site.nix` are removed (their files in `/home` stay).
+- Accounts not in `site.json` are removed (their files in `/home` stay).
 - Root's password is locked, and root logins over OpenSSH are turned off.
 - Snapshots (`/home` and `/`) are not set up, because they need the btrfs layout
   `fleet install` creates.
@@ -18,7 +18,7 @@ boot loader and every file. **It does not give you a clean machine**; for that, 
 
 1. Give the machine a directory `hosts/<name>/` with a `default.nix` describing the existing
    install. A directory with a `default.nix` is a machine by itself; it needs no line in
-   `hosts.nix`:
+   `hosts.json`:
    ```nix
    # hosts/existing-pc/default.nix
    {

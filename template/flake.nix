@@ -10,8 +10,10 @@
   outputs =
     { fleet, ... }:
     fleet.lib.mkFleet {
-      site = import ./site.nix;
-      hosts = import ./hosts.nix; # the machines
+      # Plain data, changed with `fleet set`, `fleet add`, `fleet user-add` and friends (or by
+      # hand). For anything they cannot say, a machine can have hosts/<name>/default.nix.
+      site = builtins.fromJSON (builtins.readFile ./site.json);
+      hosts = builtins.fromJSON (builtins.readFile ./hosts.json); # the machines
       hostsDir = ./hosts; # what `fleet install` records about each machine
       secretsFile = ./secrets/common.yaml;
     };

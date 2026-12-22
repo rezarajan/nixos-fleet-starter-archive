@@ -49,7 +49,7 @@ writeShellApplication {
     install -m 600 "$id/ssh_host_ed25519_key" "$rt/extra/etc/ssh/"
     install -m 644 "$id/ssh_host_ed25519_key.pub" "$rt/extra/etc/ssh/"
     # What the machine's first-mile Tailcat server needs.
-    # The fleet's own client (derived from the seed), plus any extra clients from site.nix.
+    # The fleet's own client (derived from the seed), plus any extra clients from site.json.
     { cat "$id/tailcat/client.pub"; tr ',' '\n' <<<"$allowed" | grep -v '^$' || true; } > "$id/tailcat/allow"
     cp "$id/provision_key.pub" "$id/tailcat/authorized_keys"
 

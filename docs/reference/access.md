@@ -2,7 +2,7 @@
 
 *Reference: every option that decides how a machine is reached once it is set up.*
 
-Set fleet-wide defaults in `site.nix` under `access`. Override any of them for one machine in
+Set fleet-wide defaults in `site.json` under `access`. Override any of them for one machine in
 its `hosts/<name>/default.nix` (for example `access.ssh.enable = true;`).
 
 ## Options
@@ -15,7 +15,7 @@ its `hosts/<name>/default.nix` (for example `access.ssh.enable = true;`).
 | `access.tailcat.provisioning` | bool | `true` | Let `fleet` keep a Tailcat server running while it provisions the machine, on the machine's derived address. Stopped and deleted after verification |
 | `access.tailcat.fallback` | bool | `false` | Keep a dormant Tailcat server that starts only when every remote path is down |
 | `access.tailcat.fallbackAfter` | seconds | `600` | How long every remote path must be down before the fallback starts, and back up before it stops |
-| `access.tailcat.region` | integer | `null` | The relay region inside every machine's Tailcat address (`tailcat genkey --region=list`). **Required** if either Tailcat option is on. Fixed, so addresses never change. Usually set in `site.nix` |
+| `access.tailcat.region` | integer | `null` | The relay region inside every machine's Tailcat address (`tailcat genkey --region=list`). **Required** if either Tailcat option is on. Fixed, so addresses never change. Usually set in `site.json` |
 | `access.tailcat.generation` | integer | `1` | Bump to rotate the machine's Tailcat key, and so its address |
 | `machine.identity.generation` | integer | `1` | Bump to rotate the machine's identity key. The machine must then be reinstalled or re-adopted |
 | `access.tailcat.allowedClients` | list of strings | `[ ]` | Extra Tailcat client keys (`nodekey:…`) allowed to connect. `fleet` needs none: it connects with the fleet's own client key, derived from the seed |

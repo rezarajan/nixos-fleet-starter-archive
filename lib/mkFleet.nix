@@ -1,8 +1,8 @@
 # Builds a whole fleet from a private repo's data. A private repo's flake.nix is just:
 #
 #   outputs = { fleet, ... }: fleet.lib.mkFleet {
-#     site = import ./site.nix;
-#     hosts = import ./hosts.nix;
+#     site = builtins.fromJSON (builtins.readFile ./site.json);
+#     hosts = builtins.fromJSON (builtins.readFile ./hosts.json);
 #     hostsDir = ./hosts;
 #     secretsFile = ./secrets/common.yaml;
 #   };
@@ -19,15 +19,13 @@
   secretsFile,
   # Extra modules given to every machine.
   modules ? [ ],
-  system ? "x86_64-linux",
+  # The CPU architectures `nix flake show` lists every machine for, and `fleet` runs on. A
+  # machine whose entry in `hosts` says `system = "aarch64-linux"` is listed only for that one.
+  systems ? [ "x86_64-linux" "aarch64-linux" ],
 }:
 let
   inherit (inputs) nixpkgs disko sops-nix colmena;
   lib = nixpkgs.lib;
-  # legacyPackages, not `import nixpkgs {}`: keeps the flake's version info (26.11.<date>),
-  # the same as nixosConfigurations use.
-  pkgs = nixpkgs.legacyPackages.${system};
-
   dirHosts =
     if builtins.pathExists hostsDir then
       builtins.attrNames (
@@ -38,6 +36,11 @@ let
     else
       [ ];
   hostNames = lib.unique (builtins.attrNames hosts ++ dirHosts);
+
+  # A machine's architecture, if its entry in `hosts` declares one (it is not a NixOS option).
+  declared = name: let h = hosts.${name} or null; in if builtins.isAttrs h then h.system or null else null;
+  systemOf = name: if declared name != null then declared name else lib.head systems;
+  systemsOf = name: if declared name != null then [ (declared name) ] else systems;
 
   hostFile = name: file: hostsDir + "/${name}/${file}";
   hasHostFile = name: file: builtins.pathExists (hostFile name file);
@@ -84,24 +87,26 @@ let
       )
     ]
     ++ lib.optional (hasHostFile name "default.nix") (hostsDir + "/${name}")
-    ++ lib.optional (hosts ? ${name}) hosts.${name}
+    ++ lib.optional (hosts ? ${name}) (if declared name != null then removeAttrs hosts.${name} [ "system" ] else hosts.${name})
     ++ modules;
 
-  nixosConfigurations = lib.genAttrs hostNames (
-    name:
+  configFor =
+    name: system: withFacts:
     lib.nixosSystem {
       inherit system specialArgs;
-      modules = modulesFor name;
-    }
-  );
+      modules = modulesFor' name withFacts;
+    };
+  nixosConfigurations = lib.genAttrs hostNames (name: configFor name (systemOf name) true);
 
   # Machines with no remote access path are operated in person; Colmena cannot reach them.
   remoteHosts = lib.filter (name: nixosConfigurations.${name}.config.access.remote) hostNames;
 
-  # One kexec installer for the whole fleet. It carries each machine's identity across
-  # kexec at run time, so it holds nothing machine-specific (see installer/).
+  # One kexec installer for the whole fleet (x86_64: kexec and the USB image's boot files are).
+  # It carries each machine's identity across kexec at run time, so it holds nothing
+  # machine-specific (see installer/).
   installerSystem = lib.nixosSystem {
-    inherit system specialArgs;
+    system = "x86_64-linux";
+    inherit specialArgs;
     modules = [
       inputs.nixos-images.nixosModules.kexec-installer
       inputs.nixos-images.nixosModules.noninteractive
@@ -114,46 +119,15 @@ let
   installer = installerSystem.config.system.build.kexecInstallerTarball;
   # ...or booted from a USB stick (`fleet image`): the very same kernel and initrd.
   installerBoot = installerSystem.config.system.build.fleetBoot;
-  installerImage = pkgs.callPackage ../installer/image.nix { inherit installerBoot; };
-
-  # The `fleet` command: each machine's programs, built from its configuration (lib/fleet/).
-  fleetCommand = import ./fleet {
-    inherit pkgs lib system nixosConfigurations hostNames hasHostFile admins installer installerImage;
-    inherit sopsConfigFile agePlugins;
-    # Each machine as a fresh install would see it (without its recorded install facts):
-    # a reinstall gets the configured boot loader, not the one recorded last time.
-    freshConfigs = lib.genAttrs hostNames (
-      name: (lib.nixosSystem { inherit system specialArgs; modules = modulesFor' name false; }).config
-    );
-  };
-  # The `fleet` command as it was, with no guide.
-  fleetRaw = fleetCommand.dispatcher;
-
-  # `fleet`: guided with no command, or a journey without a host (`fleet install`,
-  # `fleet add host=x`); otherwise the command above, exactly as before.
-  fleetCli = pkgs.writeShellApplication {
-    name = "fleet";
-    runtimeInputs = [ pkgs.gnugrep ];
-    text = ''
-      if [ $# -eq 0 ] || { grep -q "^## $1 " ${../scripts/journeys.txt} && case "''${2:-}" in "" | -* | *=*) true ;; *) false ;; esac; }; then
-        exec ${fleetGuide}/bin/fleet-guide "$@"
-      fi
-      exec ${fleetRaw}/bin/fleet "$@"
-    '';
-  };
 
   admins = site.secrets.admins or [ ];
-  # Bring your own key: the age plugins your key needs (`age-plugin-<name>`), wherever sops runs.
-  agePlugins = map (
-    n: pkgs."age-plugin-${n}" or (throw "secrets.agePlugins: nixpkgs has no age-plugin-${n}")
-  ) (site.secrets.agePlugins or [ ]);
   identityOf = name: lib.importJSON (hostFile name "identity.json");
   hostRecipients = map (name: { inherit name; inherit (identityOf name) age; }) (
     lib.filter (name: hasHostFile name "identity.json") hostNames
   );
   sopsConfig = lib.concatStringsSep "\n" (
     [
-      "# From site.nix (secrets.admins) and hosts/*/identity.json, by mkFleet. sops reads it via SOPS_CONFIG."
+      "# From site.json (secrets.admins) and hosts/*/identity.json, by mkFleet. sops reads it via SOPS_CONFIG."
       "creation_rules:"
       "  # The fleet seed: admins only. Machines never get it."
       "  - path_regex: secrets/fleet\\.yaml$"
@@ -172,26 +146,112 @@ let
     ++ [ "" ]
   );
 
-  # sops's config, as a store path: tools get it through the standard SOPS_CONFIG variable,
-  # so nothing writes a .sops.yaml into the repo.
-  sopsConfigFile = pkgs.writeText "sops.yaml" sopsConfig;
+  # Everything that runs on the machine you type `fleet` on, for each architecture it may be.
+  # Machines are the same for all of them: `nix flake show` lists each one's system, for every
+  # architecture it may have, as a derivation that is only evaluated, never built or fetched.
+  forSystem =
+    system:
+    let
+      # legacyPackages, not `import nixpkgs {}`: keeps the flake's version info (26.11.<date>),
+      # the same as nixosConfigurations use.
+      pkgs = nixpkgs.legacyPackages.${system};
+      installerImage = pkgs.callPackage ../installer/image.nix { inherit installerBoot; };
 
-  setSecret = pkgs.writeShellApplication {
-    name = "set-secret";
-    runtimeEnv.SOPS_CONFIG = sopsConfigFile;
-    runtimeInputs = [ pkgs.mkpasswd pkgs.sops pkgs.gawk pkgs.coreutils ] ++ agePlugins;
-    text = builtins.readFile ../scripts/set-secret.sh;
-  };
+      # Bring your own key: the age plugins your key needs (`age-plugin-<name>`), wherever sops runs.
+      agePlugins = map (
+        n: pkgs."age-plugin-${n}" or (throw "secrets.agePlugins: nixpkgs has no age-plugin-${n}")
+      ) (site.secrets.agePlugins or [ ]);
 
-  fleetGuide = import ./guide.nix {
-    inherit pkgs;
-    tools = [
-      fleetRaw
-      setSecret
-      colmena.packages.${system}.colmena
-    ]
-    ++ agePlugins;
-  };
+      # sops's config, as a store path: tools get it through the standard SOPS_CONFIG variable,
+      # so nothing writes a .sops.yaml into the repo.
+      sopsConfigFile = pkgs.writeText "sops.yaml" sopsConfig;
+
+      # The `fleet` command: each machine's programs, built from its configuration (lib/fleet/).
+      fleetCommand = import ./fleet {
+        inherit pkgs lib system nixosConfigurations hostNames hasHostFile admins installer installerImage;
+        inherit sopsConfigFile agePlugins;
+        # Each machine as a fresh install would see it (without its recorded install facts):
+        # a reinstall gets the configured boot loader, not the one recorded last time.
+        freshConfigs = lib.genAttrs hostNames (name: (configFor name (systemOf name) false).config);
+      };
+
+      setSecret = pkgs.writeShellApplication {
+        name = "set-secret";
+        runtimeEnv.SOPS_CONFIG = sopsConfigFile;
+        runtimeInputs = [ pkgs.mkpasswd pkgs.sops pkgs.gawk pkgs.coreutils ] ++ agePlugins;
+        text = builtins.readFile ../scripts/set-secret.sh;
+      };
+
+      fleetGuide = import ./guide.nix {
+        inherit pkgs;
+        tools = [
+          fleetCommand.dispatcher
+          setSecret
+          colmena.packages.${system}.colmena
+        ]
+        ++ agePlugins;
+      };
+
+      # `fleet`: guided with no command, or a journey without a host (`fleet install`,
+      # `fleet add host=x`); otherwise the command above, exactly as before.
+      fleetCli = pkgs.writeShellApplication {
+        name = "fleet";
+        runtimeInputs = [ pkgs.gnugrep ];
+        text = ''
+          if [ $# -eq 0 ] || { grep -q "^## $1 " ${../scripts/journeys.txt} && case "''${2:-}" in "" | -* | *=*) true ;; *) false ;; esac; }; then
+            exec ${fleetGuide}/bin/fleet-guide "$@"
+          fi
+          exec ${fleetCommand.dispatcher}/bin/fleet "$@"
+        '';
+      };
+
+      # Each machine's system, for each architecture it may have (its own, if it declares one).
+      machines = lib.listToAttrs (
+        map (name: {
+          inherit name;
+          value = if system == systemOf name then nixosConfigurations.${name} else configFor name system true;
+        }) (lib.filter (name: lib.elem system (systemsOf name)) hostNames)
+      );
+    in
+    {
+      packages =
+        assert lib.assertMsg (lib.all (n: !(builtins.elem n [ "fleet" "set-secret" "installer" "installerBoot" "installerImage" ])) (builtins.attrNames machines)) "a machine cannot be named fleet, set-secret or installer*: they are packages too";
+        lib.mapAttrs (_: m: m.config.system.build.toplevel) machines
+        // {
+          inherit installer installerBoot installerImage;
+          fleet = fleetCli;
+          set-secret = setSecret;
+        };
+      # `nix run .#fleet.hosts.<host>.install` and friends; `fleet` dispatches to these.
+      legacyPackages.fleet = { inherit (fleetCommand) hosts sync steps; };
+      # `nix run .#fleet`, or just `nix run` in the fleet repo.
+      apps = rec {
+        fleet = {
+          type = "app";
+          program = "${fleetCli}/bin/fleet";
+        };
+        default = fleet;
+      };
+      # `nix develop` gives you every tool the README uses.
+      devShell = pkgs.mkShell {
+        # Standard sops variables: the config comes from Nix; your key is yours to name
+        # (SOPS_AGE_KEY_FILE), so nothing here assumes where it lives.
+        SOPS_CONFIG = sopsConfigFile;
+        packages = [
+          colmena.packages.${system}.colmena
+          fleetCli
+          setSecret
+          pkgs.nixos-anywhere
+          pkgs.nixos-facter
+          pkgs.sops
+          pkgs.age
+          pkgs.ssh-to-age
+          pkgs.mkpasswd
+          pkgs.tailcat
+        ] ++ agePlugins;
+      };
+    };
+  each = f: lib.genAttrs systems (system: f (forSystem system));
 in
 {
   inherit nixosConfigurations;
@@ -214,7 +274,8 @@ in
   colmenaHive = colmena.lib.makeHive (
     {
       meta = {
-        nixpkgs = pkgs;
+        nixpkgs = nixpkgs.legacyPackages.${lib.head systems};
+        nodeNixpkgs = lib.genAttrs remoteHosts (name: nixpkgs.legacyPackages.${systemOf name});
         inherit specialArgs;
       };
       defaults.deployment = {
@@ -231,42 +292,8 @@ in
     })
   );
 
-  # `nix run .#fleet.hosts.<host>.install` and friends; `fleet` dispatches to these.
-  legacyPackages.${system}.fleet = {
-    inherit (fleetCommand) hosts sync steps;
-  };
-
-  packages.${system} = {
-    inherit installer installerBoot installerImage;
-    fleet = fleetCli;
-    set-secret = setSecret;
-  };
-
-  # `nix run .#fleet`, or just `nix run` in the fleet repo.
-  apps.${system} = rec {
-    fleet = {
-      type = "app";
-      program = "${fleetCli}/bin/fleet";
-    };
-    default = fleet;
-  };
-
-  # `nix develop` gives you every tool the README uses.
-  devShells.${system}.default = pkgs.mkShell {
-    # Standard sops variables: the config comes from Nix; your key is yours to name
-    # (SOPS_AGE_KEY_FILE), so nothing here assumes where it lives.
-    SOPS_CONFIG = sopsConfigFile;
-    packages = [
-      colmena.packages.${system}.colmena
-      fleetCli
-      setSecret
-      pkgs.nixos-anywhere
-      pkgs.nixos-facter
-      pkgs.sops
-      pkgs.age
-      pkgs.ssh-to-age
-      pkgs.mkpasswd
-      pkgs.tailcat
-    ] ++ agePlugins;
-  };
+  packages = each (x: x.packages);
+  legacyPackages = each (x: x.legacyPackages);
+  apps = each (x: x.apps);
+  devShells = each (x: { default = x.devShell; });
 }

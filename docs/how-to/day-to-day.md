@@ -28,7 +28,7 @@ ssh admin@front-desk sudo nixos-rebuild switch --rollback
 
 ## Users and passwords
 
-Add or remove people in `site.nix` ([users](../reference/fleet-repo.md#users)), then deploy.
+Add or remove people with `fleet user-add` and `fleet user-remove` ([users](../reference/fleet-repo.md#users)), then deploy.
 Set or change a password:
 ```bash
 set-secret password alice
@@ -59,7 +59,7 @@ recorded `hosts/<name>/` files are reused. The configuration comes back exactly.
 
 ## Turn on the Tailcat fallback
 
-1. Set `access.tailcat.fallback = true;` for the machine (or in `site.nix`) and run
+1. Set `access.tailcat.fallback = true;` for the machine (or in `site.json`) and run
    `fleet sync`. It stores the machine's derived Tailcat key as the secret
    `tailcat-key-<host>`. There is no key to make by hand. (`fleet install`, `adopt` and
    `image` do this themselves; `colmena apply` does not, hence this step.)
