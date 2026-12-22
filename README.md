@@ -14,7 +14,8 @@ colmena apply                                  # later: update every machine
 
 This repo holds the machinery (installer, `fleet` command, desktop setup) and a starting point
 for your own fleet repo. **Your fleet lives in a private repo** made from it; it holds no real
-machines, keys or secrets itself. You get updates with `nix flake update fleet`.
+machines, keys or secrets itself. You get updates with `fleet update`, which also migrates
+your repo when the template changes its files.
 
 | | |
 | --- | --- |
@@ -66,7 +67,7 @@ and runs each step in a sandbox. See [guided `fleet`](docs/reference/fleet-guide
 You get:
 
 ```
-flake.nix                    imports this repo as `fleet`; you rarely touch it
+flake.nix                    imports this repo as `fleet`; never needs editing
 site.json                     your fleet: time zone, admins, how machines are reached, people
 hosts.json                    your machines: one line each
 hosts/                       what `fleet` records about each machine (hardware, install facts)
@@ -144,7 +145,7 @@ the temporary access it used. Commit what it recorded in `hosts/` and `secrets/`
 
 ```bash
 colmena apply                      # deploy changes to every machine
-nix flake update && colmena apply  # update everything
+fleet update                       # update everything (migrates the repo), then deploy
 fleet connect front-desk           # a shell on a machine
 ```
 
@@ -210,7 +211,7 @@ connection](docs/explanation/remote-provisioning.md).
 | | |
 | --- | --- |
 | **Tutorial**: learn by doing | [Your first fleet: one VM, installed over Tailscale](docs/tutorials/your-first-fleet.md) |
-| **How-to guides**: get a task done | [Add a machine](docs/how-to/add-a-machine.md) · [Install a machine remotely](docs/how-to/install-a-machine.md) · [Install bare metal with a USB stick](docs/how-to/install-bare-metal-with-a-usb-stick.md) · [Adopt an existing NixOS install](docs/how-to/adopt-a-machine.md) · [Reach a machine not on your tailnet](docs/how-to/reach-a-machine-not-on-your-tailnet.md) · [Recover when provisioning stops](docs/how-to/recover-from-a-failed-run.md) · [Day to day](docs/how-to/day-to-day.md) |
+| **How-to guides**: get a task done | [Add a machine](docs/how-to/add-a-machine.md) · [Install a machine remotely](docs/how-to/install-a-machine.md) · [Install bare metal with a USB stick](docs/how-to/install-bare-metal-with-a-usb-stick.md) · [Adopt an existing NixOS install](docs/how-to/adopt-a-machine.md) · [Reach a machine not on your tailnet](docs/how-to/reach-a-machine-not-on-your-tailnet.md) · [Recover when provisioning stops](docs/how-to/recover-from-a-failed-run.md) · [Day to day](docs/how-to/day-to-day.md) · [Update to a new fleet template](docs/how-to/update-the-fleet-template.md) |
 | **Reference**: look something up | [The `fleet` command](docs/reference/fleet-cli.md) · [Guided `fleet`](docs/reference/fleet-guided.md) · [Access settings](docs/reference/access.md) · [Your fleet repo and its settings](docs/reference/fleet-repo.md) |
 | **Explanation**: understand why | [How remote provisioning keeps its connection](docs/explanation/remote-provisioning.md) · [Security model](docs/explanation/security.md) |
 
@@ -227,14 +228,18 @@ connection](docs/explanation/remote-provisioning.md).
 
 ```
 flake.nix            lib.mkFleet, the fleet-repo template, checks
+lib/repo.nix         lib.mkFleet: reads a fleet repo's files and checks their format
 lib/mkFleet.nix      turns a fleet repo's data into systems, a Colmena hive, the installer and the fleet CLI
+migrations/          NNN-name.sh: each change to a fleet repo's files, run by `fleet migrate`
+tests/formats/       a fleet repo in each past format, for the migrations check
 lib/fleet/           the fleet command: small steps, and each machine's programs built from its config
 modules/             what every machine gets (access.nix decides how it is reached)
 installer/           the fleet's kexec installer and USB image: carry a machine's identity across the switch
-scripts/             set-secret
+scripts/             the guided fleet (journeys.txt), fleet-config, fleet-migrate, set-secret
 template/            the skeleton of a fleet repo (`nix flake new -t`)
 docs/                tutorials, how-to guides, reference, explanation
 ```
 
-`nix flake check` evaluates an example machine, every boot loader, and the installer, and fails
-if real config (secrets, or `extra/` keys) appears outside `template/`.
+`nix flake check` evaluates an example machine, every boot loader, and the installer, migrates
+a repo in each past format, and fails if real config (secrets, or `extra/` keys) appears
+outside `template/`.

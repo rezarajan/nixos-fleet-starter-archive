@@ -1,0 +1,9 @@
+{
+  "pc": {
+    "machine": {
+      "disk": {
+        "encrypt": false
+      }
+    }
+  }
+}

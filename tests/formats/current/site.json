@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "access": {
+    "ssh": {
+      "enable": false,
+      "lan": false
+    },
+    "tailcat": {
+      "allowedClients": [],
+      "fallback": false,
+      "provisioning": true,
+      "region": 1
+    },
+    "tailscale": {
+      "enable": true
+    }
+  },
+  "deployUser": "admin",
+  "keyboardLayout": "us",
+  "locale": "en_US.UTF-8",
+  "secrets": {
+    "admins": [
+      "age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+    ],
+    "agePlugins": []
+  },
+  "timeZone": "UTC",
+  "users": {
+    "admin": {
+      "admin": true,
+      "description": "Remote administrator",
+      "sshKeys": [
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlaceholderPlaceholderPlaceholderPlace example"
+      ]
+    },
+    "user": {
+      "description": "Workstation user"
+    }
+  },
+  "wifi": {
+    "office": {
+      "ssid": "Office Wi-Fi"
+    }
+  }
+}

@@ -4,10 +4,18 @@
 # A journey with a `! once` line forgets its answers when it is done, so the next run asks again.
 export PATH=$FLEET_GUIDE_PATH J=$FLEET_GUIDE_JOURNEYS
 die() { gum log --level error "$*"; exit 1; }
+fleet_repo() { [ -f "$1/site.json" ] || [ -f "$1/site.nix" ]; } # site.nix: format 0, before `fleet migrate`
 d=$PWD
-while [ "$d" != / ] && [ ! -f "$d/site.json" ]; do d=$(dirname "$d"); done
-if [ -f "$d/site.json" ]; then ROOT=$d WS=$d/.fleet-guide; else ROOT=$PWD WS=${XDG_STATE_HOME:-$HOME/.local/state}/fleet-guide; fi
+while [ "$d" != / ] && ! fleet_repo "$d"; do d=$(dirname "$d"); done
+if fleet_repo "$d"; then ROOT=$d WS=$d/.fleet-guide; else ROOT=$PWD WS=${XDG_STATE_HOME:-$HOME/.local/state}/fleet-guide; fi
 A=$WS/answers && mkdir -p "$WS/xdg" "$WS/run" "$WS/tmp" && echo '*' >"$WS/.gitignore" && touch "$A"
+# One line when the fleet template upstream has moved on from the commit flake.lock pins.
+if [ -t 1 ] && [ -f "$ROOT/flake.lock" ]; then
+  read -r url ref rev < <(jq -r '.nodes[.nodes.root.inputs.fleet // empty] // empty | select(.locked.type == "github" and .original.rev == null)
+    | "https://github.com/\(.locked.owner)/\(.locked.repo) \(.original.ref // "HEAD") \(.locked.rev)"' "$ROOT/flake.lock") || true
+  new=$(GIT_TERMINAL_PROMPT=0 timeout 5 git ls-remote "${url:-}" "${ref:-}" 2>/dev/null | cut -f1 | head -1) || true
+  [ -z "$new" ] || [ "$new" = "${rev:-}" ] || gum log --level info "The fleet template has changes upstream: fleet update"
+fi
 journey="" yes="" fresh="" sets=()
 for a in "$@"; do case $a in --yes) yes=1 ;; --fresh) fresh=1 ;; *=*) sets+=("$a") ;; *) journey=$a ;; esac; done
 [ -n "$journey" ] || journey=$(grep '^## ' "$J" | cut -c4- | gum filter --header "What do you want to do? (type to search)" --height 20 | cut -d' ' -f1)

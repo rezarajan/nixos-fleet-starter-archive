@@ -141,10 +141,20 @@ Describe it in hosts/$host (you) | gum confirm "Described in hosts/$host/default
 Let Nix see the new files | if [ -d .jj ]; then jj status >/dev/null; else git add -A; fi
 Adopt $host | fleet adopt "$host" ${via:+--via "$via"}
 
-## deploy | Deploy changes, optionally updating the fleet template first
+## deploy | Deploy changes to the machines
 ? on | Machines to deploy, comma-separated (blank: all)
-Update the fleet template (if you say so) | if gum confirm "Update the fleet template first?"; then nix flake update fleet; fi
 Deploy | colmena apply ${on:+--on "$on"}
+
+## update | Update the fleet template, migrate this repo to it, then deploy if you say so
+Update the fleet template | nix flake update fleet
+Migrate with the new template's migrations | nix run --inputs-from . fleet -- migrate --yes
+Deploy (if you say so) | if gum confirm "Deploy to the machines now?"; then nix run .#fleet -- deploy; fi
+
+## migrate | Bring this repo's files to the format its fleet template reads (fleet update does it too)
+Run the pending migrations | fleet-migrate
+Let Nix see the changes | if [ -d .jj ]; then jj status >/dev/null; else git add -A; fi
+Check that it evaluates | nix flake check --no-build
+What next | gum style "Nothing is committed: review the changes (git diff --staged, or jj diff), then commit them."
 
 ## password | Set someone's password, and deploy it
 ? user | Whose password | filter fleet-config names users

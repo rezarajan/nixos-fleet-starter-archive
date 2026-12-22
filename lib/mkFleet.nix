@@ -1,11 +1,5 @@
-# Builds a whole fleet from a private repo's data. A private repo's flake.nix is just:
-#
-#   outputs = { fleet, ... }: fleet.lib.mkFleet {
-#     site = builtins.fromJSON (builtins.readFile ./site.json);
-#     hosts = builtins.fromJSON (builtins.readFile ./hosts.json);
-#     hostsDir = ./hosts;
-#     secretsFile = ./secrets/common.yaml;
-#   };
+# Builds a whole fleet from a private repo's data. `lib.mkFleet { root = ./.; }` (repo.nix)
+# reads the repo's files and calls this with them: site.json as `site`, hosts.json as `hosts`.
 #
 # The machines are the names in `hosts` (each value is a NixOS module with that machine's
 # settings), plus any directory under `hostsDir` with a default.nix. `hostsDir/<name>/` also

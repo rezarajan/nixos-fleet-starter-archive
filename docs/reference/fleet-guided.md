@@ -11,6 +11,11 @@ fleet install front-desk --via ...   # a full command: runs directly, as in the 
 Outside the dev shell: `nix run fleet` (after `nix registry add fleet
 github:rezarajan/nixos-fleet-starter`, once). In a fleet repo it runs that repo's own `fleet`,
 starting version control first if the repo has none. Anywhere else, it makes a fleet repo.
+`migrate` and `update` it runs itself, without evaluating the repo, so they work on a repo its
+own `fleet` can no longer read (an older format).
+
+When it starts in a fleet repo, `fleet` says on one line if the template upstream has moved
+on from the commit `flake.lock` pins (`git ls-remote`; silent when offline).
 
 ## How a journey runs
 
@@ -38,6 +43,8 @@ starting version control first if the repo has none. Anywhere else, it makes a f
 | `secret` | Stores any secret the fleet needs (lists which are missing) |
 | `install`, `usb`, `reach`, `adopt` | Puts it on the hardware. `usb` writes the stick for you (through `sudo`) |
 | `deploy`, `password`, `connect` | Day to day |
+| `update` | Updates the fleet template (`nix flake update fleet`), runs the new template's `migrate`, then offers to deploy |
+| `migrate` | Changes the repo's files to the format its template reads ([format and migrations](fleet-repo.md#format-and-migrations)), then checks that the repo evaluates (`nix flake check --no-build`). Commits nothing: review the diff |
 | `shell` | A shell with every fleet tool (sops, age, colmena, ssh, jq, ...) |
 
 Each journey is a few lines in [`scripts/journeys.txt`](../../scripts/journeys.txt): its

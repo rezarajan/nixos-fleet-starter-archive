@@ -14,10 +14,10 @@ Machines that are switched off catch up at the next deploy.
 ## Update everything
 
 ```bash
-nix flake update                     # nixpkgs, and the fleet template itself
-colmena apply
+fleet update                         # the fleet template and its nixpkgs, migrated, then deploy
 ```
-Read the template's changes before applying. `nix flake update fleet` updates only the template.
+Read the template's changes before deploying. See [How to update to a new fleet
+template](update-the-fleet-template.md).
 
 ## Undo a bad change
 

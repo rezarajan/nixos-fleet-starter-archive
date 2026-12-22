@@ -5,9 +5,9 @@
 ## Layout
 
 ```
-flake.nix            inputs.fleet = the template; outputs = fleet.lib.mkFleet { ... }
-site.json             fleet-wide settings: time zone, locale, admins, access defaults, users
-hosts.json            the inventory: machine name -> its settings (and its `system`, if known)
+flake.nix            inputs.fleet = the template; outputs = fleet.lib.mkFleet { root = ./.; }
+site.json            fleet-wide settings: time zone, locale, admins, access defaults, users; `version`
+hosts.json           the inventory: machine name -> its settings (and its `system`, if known)
 hosts/<name>/        only what fleet records about a machine (and an optional default.nix)
   facter.json        its hardware report (nixos-facter), recorded by fleet install
   install.json       facts fixed at install time: stateVersion, bootLoader
@@ -25,16 +25,18 @@ number. See [Security model](../explanation/security.md#secrets).
 
 ```nix
 fleet.lib.mkFleet {
-  site = builtins.fromJSON (builtins.readFile ./site.json);
-  hosts = builtins.fromJSON (builtins.readFile ./hosts.json);  # the machines: name -> its settings
-  hostsDir = ./hosts;          # what fleet records about each machine
-  secretsFile = ./secrets/common.yaml;
+  root = ./.;                  # the repo: mkFleet reads site.json, hosts.json, hosts/, secrets/common.yaml
   modules = [ ];               # optional: extra NixOS modules for every machine
   systems = [ "x86_64-linux" "aarch64-linux" ];  # optional: what `nix flake show` lists
 }
 ```
 
-The machines are the names in `hosts`, plus any directory in `hostsDir` that has a
+mkFleet decides the file names, so a template change that moves a file never means editing
+`flake.nix`. Before it evaluates anything else, it checks `site.json`'s `version` (see
+[Format and migrations](#format-and-migrations)) and stops with the command to run if it is
+not the one it reads.
+
+The machines are the names in `hosts.json`, plus any directory in `hosts/` that has a
 `default.nix`. It returns:
 
 | Output | What it is |
@@ -86,6 +88,29 @@ with `fleet adopt`.
 
 Accounts not listed are removed from the machines (their files in `/home` stay). Root's
 password is locked.
+
+## Format and migrations
+
+`site.json`'s `version` is the format of the repo's files. A template reads one format: the
+number of its last migration, `migrations/NNN-name.sh`. `fleet migrate` runs the pending ones
+in order and sets `version` after each; `fleet update` runs it after updating the template
+(see [How to update to a new fleet template](../how-to/update-the-fleet-template.md)).
+
+| `version` | Format |
+| --- | --- |
+| none | `site.nix` and `hosts.nix` (or `site.json` without a version), passed to mkFleet by `flake.nix`. Still read, with a warning, until format 2 exists |
+| `1` | `site.json` and `hosts.json`; `flake.nix` is `fleet.lib.mkFleet { root = ./.; }` |
+
+For changes to the template:
+
+- **A new setting gets its default in the modules**, so a repo without it means the same as
+  before, and needs no migration.
+- **Only a rename or a removal needs a migration.** Add the next `migrations/NNN-name.sh`: a
+  short script, safe to run twice, that changes the files with jq or sed and stops with an
+  explanation where it cannot. Copy `tests/formats/current/` to
+  `tests/formats/<old version>-<name>/`, bring `current/` to the new format, and set the
+  template's `version`. The `migrations` check migrates every past format offline and compares
+  it with `current/`; the `migrated` check evaluates `current/`.
 
 ## Secrets (`secrets/common.yaml`)
 

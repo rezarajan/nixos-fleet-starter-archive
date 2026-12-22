@@ -34,13 +34,20 @@
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
-      mkFleet = import ./lib/mkFleet.nix { inherit inputs; };
+      lib = nixpkgs.lib;
+      build = import ./lib/mkFleet.nix { inherit inputs; };
+      # The format of a fleet repo's files (site.json's `version`): its last migration's number.
+      version = lib.toIntBase10 (
+        lib.head (lib.splitString "-" (lib.last (builtins.attrNames (builtins.readDir ./migrations))))
+      );
+      mkFleet = import ./lib/repo.nix { inherit lib build version; };
+      guide = self.packages.${system}.guide;
 
       # The skeleton from template/, filled with placeholder values. Only used to check that
       # the template evaluates; it is never deployed.
       templateSite = builtins.fromJSON (builtins.readFile ./template/site.json);
-      example = mkFleet {
-        site = nixpkgs.lib.recursiveUpdate templateSite {
+      example = build {
+        site = lib.recursiveUpdate templateSite {
           timeZone = "UTC";
           users.admin.sshKeys = [ "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlaceholderPlaceholderPlaceholderPlace example" ];
           access.tailcat.allowedClients = [ "nodekey:0000000000000000000000000000000000000000000000000000000000000000" ];
@@ -81,18 +88,22 @@
 
       # `nix run github:rezarajan/nixos-fleet-starter` (or `nix run fleet`, with the name in your
       # flake registry): in a fleet repo, that repo's own `fleet`, starting version control
-      # first if it has none (Nix needs it); anywhere else, the guide's `new`.
+      # first if it has none (Nix needs it); anywhere else, the guide's `new`. `migrate` and
+      # `update` run here, without evaluating the repo: they are what make it evaluate again.
       packages.${system} = {
         guide = import ./lib/guide.nix { inherit pkgs; };
         default = pkgs.writeShellApplication {
           name = "fleet";
           runtimeInputs = [ pkgs.nix pkgs.coreutils ];
           text = ''
+            fleetRepo() { [ -f "$1/site.json" ] || [ -f "$1/site.nix" ]; } # site.nix: format 0
             d=$PWD
-            while [ "$d" != / ] && [ ! -f "$d/site.json" ]; do d=$(dirname "$d"); done
-            [ -f "$d/site.json" ] || exec ${self.packages.${system}.guide}/bin/fleet-guide new "$@"
+            while [ "$d" != / ] && ! fleetRepo "$d"; do d=$(dirname "$d"); done
+            fleetRepo "$d" || exec ${guide}/bin/fleet-guide new "$@"
             cd "$d"
-            [ -e .git ] || [ -d .jj ] || ${self.packages.${system}.guide}/bin/fleet-guide init --yes
+            [ -e .git ] || [ -d .jj ] || ${guide}/bin/fleet-guide init --yes
+            case ''${1:-} in migrate | update) exec ${guide}/bin/fleet-guide "$@" ;; esac
+            [ -f site.json ] || echo "fleet: this repo is in the old format (site.nix): nix run github:rezarajan/nixos-fleet-starter -- update" >&2
             exec nix run "$d#fleet" -- "$@"
           '';
         };
@@ -120,11 +131,13 @@
       # `nix flake check` evaluates the example host and the installer, and makes sure no
       # real config has crept into this template repo.
       checks.${system} = {
-        # The disk is chosen from the hardware report, and Limine is the default loader.
+        # The disk is chosen from the hardware report, and Limine is the default loader. The
+        # template is in the current format.
         example-defaults =
           let
             c = example.nixosConfigurations.example-pc.config;
           in
+          assert (mkFleet { root = ./template; }) ? nixosConfigurations;
           assert c.machine.disk.device == "/dev/disk/by-id/nvme-Example_SSD_123";
           assert c.machine.boot.loader == "limine";
           assert c.boot.loader.limine.enable;
@@ -146,7 +159,7 @@
           in
           pkgs.writeText "boot-loaders" (
             builtins.unsafeDiscardOutputDependency (
-              nixpkgs.lib.concatStringsSep "\n" [
+              lib.concatStringsSep "\n" [
                 (variant "limine" "uefi")
                 (variant "limine" "bios")
                 (variant "systemd-boot" "uefi")
@@ -156,8 +169,37 @@
             )
           );
         example-host = pkgs.writeText "example-host" (builtins.unsafeDiscardOutputDependency example.nixosConfigurations.example-pc.config.system.build.toplevel.drvPath);
-        # The guide builds, which runs shellcheck over it.
-        guide = self.packages.${system}.guide;
+        # The guide builds, which runs shellcheck over it (and the migrations).
+        inherit guide;
+        # A repo in each past format (tests/formats/<version>-*) migrates to tests/formats/current
+        # (its flake.nix: the template's), and a second run changes nothing. Offline: the
+        # migrations need no network and no store.
+        migrations = pkgs.runCommand "migrations" { nativeBuildInputs = [ guide.migrate pkgs.jq pkgs.diffutils ]; } ''
+          export HOME=$TMPDIR
+          for f in ${./tests/formats}/[0-9]*; do
+            echo "migrating $(basename "$f")"
+            cp -r "$f" repo && chmod -R u+w repo && cd repo
+            fleet-migrate
+            cp -r . ../once
+            fleet-migrate
+            diff -r ../once .
+            diff flake.nix ${./template/flake.nix}
+            for x in site.json hosts.json; do diff <(jq -S . $x) <(jq -S . ${./tests/formats/current}/$x); done
+            test ! -e site.nix && test ! -e hosts.nix
+            cd .. && rm -rf repo once
+          done
+          touch $out
+        '';
+        # ...and that result evaluates, as a repo's flake.nix calls it.
+        migrated = pkgs.writeText "migrated" (
+          builtins.unsafeDiscardOutputDependency
+            (mkFleet {
+              root = ./tests/formats/current;
+              # No secrets in this repo: the template's example stands in for them.
+              secretsFile = ./template/secrets/common.yaml.example;
+              modules = [ { sops.validateSopsFiles = false; } ];
+            }).nixosConfigurations.pc.config.system.build.toplevel.drvPath
+        );
         installer = pkgs.writeText "installer" (builtins.unsafeDiscardOutputDependency example.packages.${system}.installer.drvPath);
         no-real-config = pkgs.runCommand "no-real-config" { } ''
           cd ${./.}

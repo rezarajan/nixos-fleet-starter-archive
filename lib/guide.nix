@@ -32,9 +32,30 @@ let
     };
     text = builtins.readFile ../scripts/fleet-config.sh;
   };
+  # Brings a fleet repo's files to the format this fleet reads: the guide's `migrate`.
+  fleetMigrate = pkgs.writeShellApplication {
+    name = "fleet-migrate";
+    runtimeInputs = with pkgs; [
+      jq
+      nix
+      gnused
+      gnugrep
+      coreutils
+      bash
+    ];
+    # The migrations, checked by shellcheck like the scripts here.
+    runtimeEnv.FLEET_MIGRATIONS =
+      pkgs.runCommand "fleet-migrations" { nativeBuildInputs = [ pkgs.shellcheck ]; }
+        ''
+          shellcheck -s bash -e SC2016 ${../migrations}/*.sh # Nix, jq and sed programs are in single quotes on purpose
+          cp -r ${../migrations} $out
+        '';
+    text = builtins.readFile ../scripts/fleet-migrate.sh;
+  };
 in
 pkgs.writeShellApplication {
   name = "fleet-guide";
+  passthru.migrate = fleetMigrate; # for the root flake's migration check
   runtimeEnv = {
     FLEET_GUIDE_JOURNEYS = ../scripts/journeys.txt;
     FLEET_GUIDE_PATH = pkgs.lib.makeBinPath (
@@ -58,7 +79,10 @@ pkgs.writeShellApplication {
         gnused
         bashInteractive
       ]
-      ++ [ fleetConfig ]
+      ++ [
+        fleetConfig
+        fleetMigrate
+      ]
       ++ tools
     );
     FLEET_ZONES = "${pkgs.tzdata}/share/zoneinfo"; # time zones, for `fleet setup`
